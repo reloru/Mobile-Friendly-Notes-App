@@ -22,6 +22,9 @@ BASE_URL=http://127.0.0.1:8787 APP_PASSWORD=local-dev-password-123 node scripts/
 ```
 
 The script uses the globally preinstalled Playwright/Chromium; Playwright is not a project dependency.
+Add `RUN_AI=1` to also exercise the AI actions; the AI binding always calls real Workers AI, even under
+`wrangler dev`. The login limiter allows 5 attempts per minute per IP and a run uses 5, so wait a minute
+between runs.
 
 ## Deploy
 
@@ -39,6 +42,12 @@ The script uses the globally preinstalled Playwright/Chromium; Playwright is not
 - `shared/note.ts`: the Note type, validation (`validateNote`) and size limits, used by both client and Worker.
 - `worker/index.ts`: routing, Origin check on writes, session check. `worker/auth.ts`: HMAC session tokens keyed
   by `APP_PASSWORD`. `worker/sync.ts`: last-write-wins upsert plus a `seq` cursor pull.
+- `worker/ai.ts` + `shared/ai.ts`: `/api/ai` on Workers AI (`AI_MODEL`, Gemma 4 with
+  `chat_template_kwargs.enable_thinking: false`). It is rate-limited by `AI_LIMITER`. Tasks per note type are in
+  `TASKS_FOR_TYPE`. `extractText` accepts both response shapes (`response` and `choices[0].message.content`).
+  AI output is only ever a suggestion the user applies.
+- `src/lib/transcript.ts`: speaker-label parser for pasted chats (tests in `test/transcript.test.ts`).
+  `src/lib/text.ts`: snippet and section insertion.
 - `src/lib/`: `db.ts` (IndexedDB: notes, outbox, meta), `store.ts` (signals and mutations), `sync.ts`
   (push outbox, pull pages), `noteTypes.ts` (per-type fields and copy formats), `ui.ts` (toast, clipboard, hash routing).
 - `src/components/`: Preact screens. `public/`: manifest, service worker (`sw.js`), icons, `_headers` (CSP).

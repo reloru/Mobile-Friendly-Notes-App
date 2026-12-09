@@ -17,9 +17,22 @@ Live: https://notes.reloru.workers.dev
   - **Snippet**, for reusable phrases.
 - **One-tap copy.** Every card has a copy button. Every field in the editor has its own Copy button, and
   "Copy all" lays the prompt out ready to paste into a generator.
+- **AI assist** (Workers AI, Gemma 4), under the sparkle button:
+  - Improve an image or video prompt, then save the result as a variant or replace the prompt (with undo).
+  - Suggest a Suno style of music from your lyrics.
+  - Suggest a title and tags.
+  - Summarize a transcript into an overview, key points, decisions, reusable prompts and open questions.
+  - Nothing changes until you choose.
+- **Transcript reader.** Pasted chats from ChatGPT, Claude, Gemini and others split into speaker bubbles,
+  each with a copy button, find-in-transcript and message counts. The raw paste is never altered.
+- **Suno helpers.** One-tap section tags ([Verse], [Chorus], [Bridge]…) drop in on their own line.
+  Lyrics and style of music show character counts, and title, style, exclude styles and lyrics each copy separately.
+- **Snippets.** Save reusable phrases, such as "cinematic lighting, 35mm film grain", and insert them into a prompt or
+  style with one tap. You can also select text in any note and choose "Save selection as snippet".
 - **Variants.** Duplicate a prompt to try a change, and keep a link back to the original.
 - **Find things fast.** Full-text search (type `#tag` for tags), type filters, pins and tags.
 - **Offline first.** Notes are stored on the device and sync when you're online. A badge shows the sync state.
+- **Backup.** Export everything to a JSON file (on iPhone, through the share sheet), and import it back.
 - **Private.** One password, stored as a Cloudflare secret. The session cookie is HttpOnly and lasts 400 days.
 
 ## Ideas and roadmap
@@ -29,13 +42,11 @@ Built:
 - [x] Per-field copy, copy all, share sheet
 - [x] Tags, pins, search, type filters, duplicate as variant
 - [x] Offline storage plus sync to Cloudflare D1, installable as a home-screen app
-
-Next:
-- [ ] AI assist (Workers AI): improve a prompt, suggest a title and tags, summarize a transcript
-- [ ] Transcript reader that splits a pasted chat into speaker turns
-- [ ] Lyric structure buttons ([Verse], [Chorus], [Bridge]…) for Suno lyrics
-- [ ] Snippet picker that inserts saved phrases into any prompt
-- [ ] Export and import everything as JSON
+- [x] AI assist: improve a prompt, suggest a Suno style, suggest a title and tags, summarize a transcript
+- [x] Transcript reader that splits a pasted chat into speaker turns
+- [x] Lyric section buttons for Suno
+- [x] Snippet picker that inserts saved phrases into any prompt
+- [x] Export and import as JSON
 
 Later:
 - [ ] Prompt templates with fill-in blanks, e.g. `{subject} in {style}, {lighting}`

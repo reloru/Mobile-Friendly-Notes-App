@@ -1,5 +1,5 @@
 import { computed, signal } from "@preact/signals";
-import type { Note, NoteType } from "../../shared/note";
+import { validateNote, type Note, type NoteType } from "../../shared/note";
 import * as db from "./db";
 
 export type AuthState = "checking" | "signed-in" | "signed-out" | "offline";
@@ -120,4 +120,55 @@ export async function deleteNote(id: string): Promise<void> {
 
 export async function restoreNote(id: string): Promise<void> {
   await updateNote(id, { deleted: false });
+}
+
+export interface ImportResult {
+  added: number;
+  updated: number;
+  unchanged: number;
+  invalid: number;
+}
+
+function sameContent(a: Note, b: Note): boolean {
+  const strip = (n: Note) => JSON.stringify({ ...n, updatedAt: 0, createdAt: 0 });
+  return strip(a) === strip(b);
+}
+
+/**
+ * Restores notes from an export. Imported copies get a fresh timestamp so they
+ * win over older versions on every device, including deleted ones.
+ */
+export async function importNotes(raw: unknown): Promise<ImportResult> {
+  const list = Array.isArray(raw)
+    ? raw
+    : typeof raw === "object" && raw !== null && Array.isArray((raw as { notes?: unknown }).notes)
+      ? (raw as { notes: unknown[] }).notes
+      : null;
+  if (!list) throw new Error("That file doesn't look like a Notes export.");
+  const result: ImportResult = { added: 0, updated: 0, unchanged: 0, invalid: 0 };
+  for (const item of list) {
+    const filled =
+      typeof item === "object" && item !== null
+        ? { fields: {}, tags: [], pinned: false, deleted: false, title: "", ...(item as object) }
+        : item;
+    const check = validateNote(filled);
+    if (!check.ok) {
+      result.invalid++;
+      continue;
+    }
+    const incoming = { ...check.note, deleted: false };
+    const existing = notesById.value.get(incoming.id);
+    if (existing && !existing.deleted && sameContent(existing, incoming)) {
+      result.unchanged++;
+      continue;
+    }
+    if (existing) result.updated++;
+    else result.added++;
+    const note = { ...incoming, updatedAt: stamp() };
+    applyNotes([note]);
+    await db.saveLocal(note);
+  }
+  pendingCount.value = (await db.outboxEntries()).length;
+  onLocalChange();
+  return result;
 }
