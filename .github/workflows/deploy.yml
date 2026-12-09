@@ -37,6 +37,12 @@ jobs:
         run: npx wrangler deploy
       - name: Smoke check
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' https://notes.reloru.workers.dev/)
-          echo "GET / -> $code"
-          test "$code" = "200"
+          # A fresh deploy can take a few seconds to reach every edge, so retry for about a minute.
+          for i in $(seq 1 12); do
+            page=$(curl -s -o /dev/null -w '%{http_code}' https://notes.reloru.workers.dev/)
+            api=$(curl -s https://notes.reloru.workers.dev/api/session)
+            echo "attempt $i: GET / -> $page, /api/session -> $api"
+            if [ "$page" = "200" ] && echo "$api" | grep -q '"authenticated"'; then exit 0; fi
+            sleep 5
+          done
+          exit 1

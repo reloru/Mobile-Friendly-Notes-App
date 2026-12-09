@@ -1,13 +1,34 @@
+import { useRef, useState } from "preact/hooks";
 import { api } from "../lib/api";
 import * as db from "../lib/db";
-import { auth, liveNotes, notesById, pendingCount, syncState } from "../lib/store";
+import { auth, importNotes, liveNotes, notesById, pendingCount, syncState } from "../lib/store";
 import { requestSync } from "../lib/sync";
 import { goBack, relativeTime, toast } from "../lib/ui";
 import { Icon } from "./Icon";
 
+function exportFile(): File {
+  const data = {
+    app: "notes",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    notes: liveNotes.value,
+  };
+  const stamp = new Date().toISOString().slice(0, 10);
+  return new File([JSON.stringify(data, null, 2)], `notes-export-${stamp}.json`, { type: "application/json" });
+}
+
 export function Settings() {
   const s = syncState.value;
   const pending = pendingCount.value;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const canShareFiles = (() => {
+    try {
+      return typeof navigator.canShare === "function" && navigator.canShare({ files: [new File(["{}"], "x.json", { type: "application/json" })] });
+    } catch {
+      return false;
+    }
+  })();
 
   async function signOut() {
     if (pending > 0 && !confirm(`${pending} change(s) haven't synced yet and will be lost on this device. Sign out anyway?`)) {
@@ -23,6 +44,45 @@ export function Settings() {
     pendingCount.value = 0;
     auth.value = "signed-out";
     goBack();
+  }
+
+  function download() {
+    const file = exportFile();
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  async function share() {
+    try {
+      await navigator.share({ files: [exportFile()], title: "Notes export" });
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === "AbortError")) download();
+    }
+  }
+
+  async function onImport(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    setImporting(true);
+    try {
+      const result = await importNotes(JSON.parse(await file.text()));
+      const parts = [`${result.added} added`, `${result.updated} updated`];
+      if (result.unchanged) parts.push(`${result.unchanged} already here`);
+      if (result.invalid) parts.push(`${result.invalid} skipped`);
+      toast(`Import: ${parts.join(", ")}`, undefined, 5000);
+    } catch (err) {
+      toast(err instanceof SyntaxError ? "That file isn't valid JSON." : err instanceof Error ? err.message : "Import failed");
+    } finally {
+      setImporting(false);
+    }
   }
 
   return (
@@ -55,6 +115,32 @@ export function Settings() {
           >
             Sync now
           </button>
+        </section>
+
+        <section class="panel">
+          <h2>Backup</h2>
+          <p class="muted">Export every note as a JSON file, or restore from one. Restored notes sync to your other devices.</p>
+          <div class="button-row wrap">
+            {canShareFiles && (
+              <button class="btn btn-primary" onClick={() => void share()}>
+                <Icon name="share" size={18} /> Export…
+              </button>
+            )}
+            <button class={`btn ${canShareFiles ? "" : "btn-primary"}`} onClick={download}>
+              Download export
+            </button>
+            <button class="btn" onClick={() => fileInput.current?.click()} disabled={importing}>
+              {importing ? "Importing…" : "Import file"}
+            </button>
+          </div>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(e) => void onImport(e)}
+            aria-label="Import file"
+          />
         </section>
 
         <section class="panel">

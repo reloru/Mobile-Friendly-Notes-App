@@ -1,3 +1,4 @@
+import type { AiRequest, AiResponse } from "../../shared/ai";
 import type { SyncRequest, SyncResponse } from "../../shared/note";
 
 export class ApiError extends Error {
@@ -46,4 +47,5 @@ export const api = {
   login: (password: string) => request<{ ok: true }>("/api/login", { password }),
   logout: () => request<{ ok: true }>("/api/logout", {}),
   sync: (body: SyncRequest) => request<SyncResponse>("/api/sync", body),
+  ai: (body: AiRequest) => request<AiResponse>("/api/ai", body),
 };

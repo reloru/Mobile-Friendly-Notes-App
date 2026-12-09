@@ -27,7 +27,7 @@ async function signIn(page) {
   await page.goto(BASE);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("heading", { name: "Notes" }).waitFor();
+  await page.getByRole("button", { name: "New note" }).waitFor();
 }
 
 async function newNote(page, typeLabel) {
@@ -79,6 +79,10 @@ async function runDevice(browser, name, contextOptions) {
   await newNote(page, "Song (Suno)");
   await page.getByLabel("Title").fill(songTitle);
   await page.locator("#body").fill("[Verse]\nNeon rain on an empty street\n\n[Chorus]\nWe run, we run");
+  await page.locator("#body").click();
+  await page.locator("#body").press("Control+End");
+  await page.getByRole("button", { name: "[Bridge]" }).click();
+  check((await page.locator("#body").inputValue()).endsWith("We run, we run\n\n[Bridge]\n"), "section button inserts [Bridge] on its own line");
   await page.locator("#field-style").fill("synthwave, female vocals, 100 bpm");
   check(await page.getByText("33 chars").isVisible(), "style counter counts characters");
   await shot(page, `${name}-editor-song`);
@@ -98,6 +102,90 @@ async function runDevice(browser, name, contextOptions) {
   await page.getByRole("button", { name: "All", exact: true }).click();
   await shot(page, `${name}-list-filled`);
 
+  // Snippets: save one, then insert it into the image prompt.
+  await newNote(page, "Snippet");
+  const snippetText = `cinematic lighting, 35mm film grain ${RUN}${name}`;
+  await page.locator("#body").fill(snippetText);
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByText(imageTitle).click();
+  await page.locator("#body").click();
+  await page.locator("#body").press("Control+End");
+  await page.getByRole("button", { name: "Insert snippet" }).first().click();
+  await page.getByRole("dialog").getByText(snippetText).click();
+  check(
+    (await page.locator("#body").inputValue()) ===
+      `a black cat on a rain-slicked roof, neon city behind, cinematic, ${snippetText}`,
+    "snippet is inserted into the prompt with a comma",
+  );
+
+  if (process.env.RUN_AI) {
+    await page.getByRole("button", { name: "AI assist" }).click();
+    await page.getByRole("button", { name: /Improve prompt/ }).click();
+    await page.getByRole("button", { name: "Save as variant" }).waitFor({ timeout: 60000 });
+    const improved = await page.locator(".ai-text").innerText();
+    check(improved.length > 40, `AI improves the prompt (${improved.slice(0, 60)}…)`);
+    await shot(page, `${name}-ai-improve`);
+    await page.getByRole("button", { name: "Save as variant" }).click();
+    await page.getByText("Variant of").waitFor();
+    check((await page.locator("#body").inputValue()) === improved, "AI result saved as a linked variant");
+    await page.getByRole("button", { name: "AI assist" }).click();
+    await page.getByRole("button", { name: /Suggest title/ }).click();
+    await page.getByRole("button", { name: "Use both" }).waitFor({ timeout: 60000 });
+    await page.getByRole("button", { name: "Use both" }).click();
+    check((await page.getByLabel("Title").inputValue()).length > 0, "AI title and tags applied");
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByText(imageTitle).waitFor();
+    await page.getByText(imageTitle).click();
+  }
+  await page.getByRole("button", { name: "Back" }).click();
+
+  // Transcript reader.
+  const chatTitle = `Chat ${RUN} ${name}`;
+  await newNote(page, "Chat transcript");
+  await page.getByLabel("Title").fill(chatTitle);
+  await page
+    .locator("#body")
+    .fill("You said:\nGive me three synthwave song titles\n\nChatGPT said:\n1. Neon Run\n2. Midnight Arcade\n3. Chrome Hearts\n\nYou said:\nShorter\n\nChatGPT said:\nNeon. Arcade. Chrome.");
+  await page.getByRole("button", { name: "Read", exact: true }).click();
+  await page.getByText("4 messages").waitFor();
+  check((await page.locator(".turn-user").count()) === 2 && (await page.locator(".turn-assistant").count()) === 2, "transcript splits into speaker turns");
+  await page.getByPlaceholder("Find in transcript").fill("arcade");
+  await page.getByText("2 messages contain").waitFor();
+  check(true, "find in transcript filters messages");
+  await page.getByPlaceholder("Find in transcript").fill("");
+  await shot(page, `${name}-transcript`);
+  if (process.env.RUN_AI) {
+    await page.getByRole("button", { name: "AI assist" }).click();
+    await page.getByRole("button", { name: /Summarize/ }).click();
+    await page.getByRole("button", { name: "Save as summary" }).waitFor({ timeout: 90000 });
+    await page.getByRole("button", { name: "Save as summary" }).click();
+    check((await page.locator("#field-summary").inputValue()).length > 20, "AI summary saved to the summary field");
+  }
+  await page.getByRole("button", { name: "Back" }).click();
+
+  // Export and import.
+  await page.getByRole("button", { name: "Settings" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download export" }).click(),
+  ]);
+  const exported = JSON.parse(require("fs").readFileSync(await download.path(), "utf8"));
+  check(exported.notes.some((n) => n.title === songTitle), "export contains the notes");
+  const importedTitle = `Imported ${RUN} ${name}`;
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "import.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({ notes: [{ id: `imp${RUN}${name}`, type: "text", title: importedTitle, body: "restored", createdAt: 1, updatedAt: 1 }] }),
+    ),
+  });
+  await page.getByText("Import: 1 added").waitFor();
+  check(true, "import adds notes from a file");
+  await shot(page, `${name}-settings`);
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByText(importedTitle).waitFor();
+
   await page.getByText("Synced").waitFor({ timeout: 15000 });
   check(true, "sync badge reaches Synced");
   await page.reload();
@@ -114,7 +202,7 @@ async function runDevice(browser, name, contextOptions) {
 
   check(errors.length === 0, `no console errors (${errors.join(" | ")})`);
   await context.close();
-  return { imageTitle, songTitle };
+  return { imageTitle, songTitle, chatTitle, importedTitle };
 }
 
 (async () => {
@@ -127,7 +215,7 @@ async function runDevice(browser, name, contextOptions) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
     const page = await context.newPage();
     await signIn(page);
-    for (const title of [phone.imageTitle, phone.songTitle, desktop.songTitle]) {
+    for (const title of [phone.imageTitle, phone.songTitle, phone.chatTitle, phone.importedTitle, desktop.songTitle]) {
       await page.getByText(title).waitFor({ timeout: 15000 });
     }
     check(true, "a fresh device receives notes from both others");

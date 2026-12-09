@@ -8,12 +8,15 @@ import {
   sessionCookie,
   verifySessionToken,
 } from "./auth";
+import { parseAiRequest, runAi } from "./ai";
 import { BadRequest, parseSyncRequest, sync } from "./sync";
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
   LOGIN_LIMITER?: RateLimit;
+  AI_LIMITER?: RateLimit;
   APP_PASSWORD?: string;
 }
 
@@ -97,6 +100,21 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
   if (route === "POST /api/sync") {
     const { since, changes } = parseSyncRequest(await readJson(request));
     return json(await sync(env.DB, since, changes), { headers });
+  }
+
+  if (route === "POST /api/ai") {
+    if (!env.AI) return error(503, "AI is not configured on this server.");
+    if (env.AI_LIMITER) {
+      const { success } = await env.AI_LIMITER.limit({ key: "ai" });
+      if (!success) return error(429, "Too many AI requests. Wait a minute.");
+    }
+    const aiRequest = parseAiRequest(await readJson(request));
+    try {
+      return json(await runAi(env.AI, aiRequest), { headers });
+    } catch (err) {
+      console.error("ai error", aiRequest.task, err);
+      return error(502, "The AI request failed. Try again.");
+    }
   }
 
   return error(404, "Not found.");

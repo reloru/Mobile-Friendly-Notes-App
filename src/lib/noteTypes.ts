@@ -87,6 +87,7 @@ export const TYPE_DEFS: Record<NoteType, TypeDef> = {
     fields: [
       { key: "source", label: "Source", kind: "text", suggest: true, placeholder: "e.g. ChatGPT, Claude, Gemini" },
       { key: "link", label: "Link", kind: "text", copy: true, placeholder: "Share link to the original chat" },
+      { key: "summary", label: "Summary", kind: "textarea", copy: true, placeholder: "Write one, or use AI → Summarize" },
       { key: "analysis", label: "Analysis notes", kind: "textarea", placeholder: "What stood out, what to follow up on…" },
     ],
   },
@@ -107,6 +108,22 @@ export const TYPE_DEFS: Record<NoteType, TypeDef> = {
     fields: [],
   },
 };
+
+/** Suno section tags offered as one-tap buttons above the lyrics. */
+export const LYRIC_TAGS = [
+  "[Intro]",
+  "[Verse]",
+  "[Pre-Chorus]",
+  "[Chorus]",
+  "[Post-Chorus]",
+  "[Bridge]",
+  "[Hook]",
+  "[Break]",
+  "[Instrumental]",
+  "[Solo]",
+  "[Outro]",
+  "[End]",
+];
 
 /** Order of the type picker and the filter chips. */
 export const TYPE_ORDER: NoteType[] = ["image", "video", "song", "chat", "text", "snippet"];
